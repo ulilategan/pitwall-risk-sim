@@ -130,22 +130,48 @@ class Builder:
         """Ordinary player; at_risk=True adds escalation and chasing."""
         rng = self.rng
         seg = rng.choice(list(SEGMENTS), p=[s[0] for s in SEGMENTS.values()])
-        if at_risk:
-            seg = "regular"
+        if at_risk:  # harm can happen in any segment, slightly more among heavier players
+            seg = rng.choice(list(SEGMENTS), p=[0.5, 0.4, 0.1])
         _, typical, per_week = SEGMENTS[seg]
+        typical *= rng.lognormal(0, 0.4)       # personal spending level
+        per_week *= rng.lognormal(0, 0.5)      # personal play frequency
         signup = rng.uniform(0, self.days - 20)
         self.new_player(pid, signup)
         method = rng.choice(METHODS, p=METHOD_P)
         payout = self.hex_id("acct")
-        growth = rng.uniform(0.06, 0.12) if at_risk else 0.0   # weekly escalation
+        # Personal habits vary from player to player, so the groups overlap:
+        # some healthy players play late or long, some at-risk players only a bit.
+        if at_risk:
+            growth = rng.uniform(0.0, 0.12)      # weekly escalation
+            night_p = rng.uniform(0.05, 0.5)     # chance a deposit is made 00:00-05:00
+            session_scale = rng.uniform(12, 30)  # typical session length (minutes / 2)
+            chase_p = rng.uniform(0.1, 0.6)      # chance of topping up straight after a loss
+            reverse_p = rng.uniform(0.05, 0.35)  # chance of cancelling a withdrawal
+        else:
+            growth = 0.0
+            night_p = rng.beta(1, 15)            # mostly near 0, a few night owls
+            session_scale = rng.uniform(6, 25)
+            chase_p = rng.beta(1, 20)
+            reverse_p = rng.beta(1, 25)
+        game_mix = rng.dirichlet([5.5, 3, 1.5])  # personal taste: slots, sports, live
+        reload_p = rng.choice([0.05, 0.6], p=[0.9, 0.1])  # 10% are keen promo users
+        # many players drift away: each has a random "last day", mean 45 days after signup
+        stop_day = signup + (rng.exponential(45) if not at_risk else self.days)
+        if not at_risk and rng.random() < 0.05:
+            # "Promo hunters": honest players who chase offers, stake small on
+            # low-edge games and cash out early. They look a lot like bonus
+            # abusers, which is exactly why rules struggle with this group.
+            typical, reload_p = rng.uniform(100, 300), 0.8
+            game_mix = rng.dirichlet([1, 3, 6])
+            stop_day = signup + rng.exponential(20)
         balance, first, day = 0.0, True, signup
         while True:
             week = (day - signup) / 7
             rate = per_week * (1 + growth) ** week
             day += rng.exponential(7 / rate)                   # Poisson arrivals
-            if day >= self.days:
+            if day >= min(self.days, stop_day):
                 break
-            night = at_risk and rng.random() < 0.4
+            night = rng.random() < night_p
             ts = self.time_at(int(day), night)
             amount = typical * (1 + growth) ** week * rng.lognormal(-0.18, 0.6)
             use = method if rng.random() < 0.9 else rng.choice(METHODS)
@@ -154,25 +180,30 @@ class Builder:
             if first:
                 balance += self.maybe_welcome_bonus(pid, ts, amount)
                 first = False
+            elif rng.random() < reload_p:               # reload bonus: 50% match
+                bonus = min(0.5 * amount, BONUS_CAP)
+                self.add_txn(pid, ts + timedelta(minutes=1), "bonus", bonus, "promo")
+                balance += bonus
             # play one to three sessions from this deposit
             for _ in range(rng.integers(1, 4)):
                 if balance < 5:
                     break
-                game = rng.choice(list(GAMES), p=[0.55, 0.3, 0.15])
+                game = rng.choice(list(GAMES), p=game_mix)
                 stake = balance * rng.uniform(1.0, 3.0)      # winnings get re-staked
-                mins = rng.gamma(2, 25 if at_risk else 15)
+                mins = rng.gamma(2, session_scale)
                 ts = ts + timedelta(minutes=float(mins) + 5)
                 balance = max(0.0, balance + self.add_session(pid, ts, game, mins, stake, GAMES[game]))
                 # chasing: lost most of it, deposit again within half an hour
-                if at_risk and balance < 0.2 * amount and rng.random() < 0.5:
+                if balance < 0.2 * amount and rng.random() < chase_p:
                     ts = ts + timedelta(minutes=float(rng.uniform(2, 30)))
                     top_up = amount * rng.uniform(0.5, 1.5)
                     self.add_txn(pid, ts, "deposit", top_up, use)
                     balance += top_up
             # cash out sometimes when ahead
-            if balance > 1.5 * amount and rng.random() < 0.6:
+            cash_out_at = 1.1 if reload_p > 0.7 else 1.5    # promo hunters bank wins quickly
+            if balance > cash_out_at * amount and rng.random() < 0.6:
                 out = balance * rng.uniform(0.5, 1.0)
-                reversed_ = rng.random() < (0.3 if at_risk else 0.03)
+                reversed_ = rng.random() < reverse_p
                 w_method = "eft" if use == "voucher" else use
                 self.add_txn(pid, ts + timedelta(hours=1), "withdrawal", out, w_method,
                              payout, "reversed" if reversed_ else "completed")
@@ -186,30 +217,57 @@ class Builder:
         signup = rng.uniform(0, self.days - 20) if signup is None else signup
         self.new_player(pid, signup, ids, kyc=rng.random() < 0.5)
         payout = (ids or {}).get("payout") or self.hex_id("acct")
+        method = rng.choice(["card", "eft", "ewallet"], p=[0.6, 0.25, 0.15])
+        w_method = "eft" if rng.random() < 0.7 else method
+        safe_game = rng.choice(["live_casino", "sports"], p=[0.65, 0.35])
         day = signup
         for cycle in range(rng.integers(1, 4)):            # welcome + reloads
             ts = self.time_at(int(day))
-            dep = float(rng.choice([100, 150, 200, 250]))
-            self.add_txn(pid, ts, "deposit", dep, "card")
-            bonus = min(dep, BONUS_CAP)
+            dep = float(rng.choice([100, 150, 200, 250, 300, 500]))
+            self.add_txn(pid, ts, "deposit", dep, method)
+            bonus = min(dep * rng.choice([1.0, 0.5], p=[0.6, 0.4]), BONUS_CAP)  # 100% or 50% offers
             self.add_txn(pid, ts + timedelta(minutes=1), "bonus", bonus, "promo")
             need = WAGER_X * bonus                           # wagering requirement
-            for _ in range(rng.integers(2, 5)):
-                ts = ts + timedelta(minutes=float(rng.uniform(10, 120)))
-                self.add_session(pid, ts, "live_casino", rng.gamma(2, 8),
-                                 need / 3, GAMES["live_casino"], sd=0.05)
-            out = (dep + bonus) * rng.uniform(0.85, 1.05)
-            self.add_txn(pid, ts + timedelta(hours=float(rng.uniform(2, 48))),
-                         "withdrawal", out, "eft", payout)
+            net = 0.0
+            n_ses = int(rng.integers(2, 7))
+            for _ in range(n_ses):
+                ts = ts + timedelta(minutes=float(rng.uniform(10, 240)))
+                game = safe_game if rng.random() < 0.8 else "slots"   # some cover play
+                net += self.add_session(pid, ts, game, rng.gamma(2, 10),
+                                        need * rng.uniform(1.0, 1.6) / n_ses, GAMES[game], sd=0.15)
+            out = max(0.0, dep + bonus + net) * rng.uniform(0.8, 1.0)   # not every attempt pays
+            if out < 20:
+                day += rng.uniform(5, 15)
+                continue
+            self.add_txn(pid, ts + timedelta(hours=float(rng.uniform(2, 96))),
+                         "withdrawal", out, w_method, payout)
             day += rng.uniform(5, 15)
             if day >= self.days:
                 break
+        if rng.random() < 0.3:
+            self.cover_play(pid, day, method)
         self.labels.append((pid, kind, 1, 0, ring, None))
+
+    def cover_play(self, pid, day, method):
+        """Careful fraudsters (about 30%) add ordinary-looking deposits and slots
+        play so their account resembles a normal customer's. This makes them
+        genuinely hard to catch, as in real life."""
+        rng = self.rng
+        for _ in range(rng.integers(3, 15)):
+            day += rng.exponential(4)
+            if day >= self.days:
+                break
+            ts = self.time_at(int(day))
+            amount = rng.lognormal(np.log(250), 0.6)
+            self.add_txn(pid, ts, "deposit", amount, method)
+            game = rng.choice(list(GAMES), p=[0.6, 0.3, 0.1])
+            self.add_session(pid, ts + timedelta(minutes=5), game, rng.gamma(2, 15),
+                             amount * rng.uniform(1.5, 4), GAMES[game])
 
     def ring(self, start_pid, ring_id, max_size=6):
         """Multi-accounting: 3-6 accounts sharing identifiers, opened close together."""
         rng = self.rng
-        size = min(int(rng.integers(3, 7)), max_size)
+        size = max(1, min(int(rng.integers(3, 7)), max_size))
         shared = {"device": self.hex_id("dev"), "card": self.hex_id("card"),
                   "ip": f"105.{rng.integers(256)}.{rng.integers(256)}",
                   "payout": self.hex_id("acct")}
@@ -227,6 +285,11 @@ class Builder:
         signup = rng.uniform(0, self.days - 20)
         self.new_player(pid, signup, kyc=rng.random() < 0.6)
         payout = mule_account or self.hex_id("acct")
+        # sophistication varies: careful launderers bet more and mix methods
+        turnover = rng.uniform(0.1, 1.2)
+        in_methods, in_p = ["voucher", "ewallet", "card"], rng.dirichlet([3, 2, 1])
+        out_method = "eft" if rng.random() < 0.75 else None   # None = same as deposit
+        size = rng.choice([1.0, 0.4], p=[0.6, 0.4])           # some keep deposits smaller
         day = signup
         for _ in range(rng.integers(3, 11)):
             day += rng.exponential(5)
@@ -236,15 +299,19 @@ class Builder:
             if rng.random() < 0.15:                     # structuring under the CTR level
                 amount = rng.uniform(45_000, CTR_LIMIT)
             else:
-                amount = rng.uniform(10_000, 40_000)
-            self.add_txn(pid, ts, "deposit", amount, rng.choice(["voucher", "ewallet"], p=[.6, .4]))
-            # token play: stake only 10-40% of the deposit on the lowest-edge game
-            stake = amount * rng.uniform(0.1, 0.4)
+                amount = rng.uniform(10_000, 40_000) * size
+            m = rng.choice(in_methods, p=in_p)
+            self.add_txn(pid, ts, "deposit", amount, m)
+            # token play: stake only a fraction of the deposit, mostly on the lowest-edge game
+            stake = amount * turnover * rng.uniform(0.7, 1.3)
             ts = ts + timedelta(minutes=float(rng.uniform(10, 90)))
-            net = self.add_session(pid, ts, "live_casino", rng.gamma(2, 10), stake,
-                                   GAMES["live_casino"], sd=0.05)
-            self.add_txn(pid, ts + timedelta(days=float(rng.uniform(0.5, 5))),
-                         "withdrawal", amount + net, "eft", payout)
+            game = "live_casino" if rng.random() < 0.7 else rng.choice(["sports", "slots"])
+            net = self.add_session(pid, ts, game, rng.gamma(2, 12), stake, GAMES[game], sd=0.08)
+            out = "eft" if m == "voucher" else (out_method or m)
+            self.add_txn(pid, ts + timedelta(days=float(rng.uniform(0.5, 7))),
+                         "withdrawal", max(0.0, amount + net), out, payout)
+        if rng.random() < 0.3:
+            self.cover_play(pid, signup, in_methods[int(np.argmax(in_p))])
         self.labels.append((pid, "laundering", 1, 0, None, None))
 
 
@@ -265,7 +332,7 @@ def build(n_players=10_000, days=90, seed=42):
         b.bonus_abuser(pid); pid += 1
     made = 0
     while made < counts["multi_account"]:
-        size = b.ring(pid, ring_id, max_size=max(3, counts["multi_account"] - made))
+        size = b.ring(pid, ring_id, max_size=counts["multi_account"] - made)
         pid += size; made += size; ring_id += 1
     mules = [b.hex_id("acct") for _ in range(max(1, counts["laundering"] // 5))]
     for _ in range(counts["laundering"]):
