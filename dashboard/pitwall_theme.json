@@ -1,0 +1,38 @@
+{
+  "name": "Pit Wall",
+  "dataColors": ["#00A3E0", "#E4002B", "#0B1F33", "#9AA3AE", "#F2A900", "#5B6770", "#7FD1F0", "#F28B9A"],
+  "background": "#FFFFFF",
+  "foreground": "#0B1F33",
+  "tableAccent": "#00A3E0",
+  "good": "#00A3E0",
+  "bad": "#E4002B",
+  "neutral": "#9AA3AE",
+  "textClasses": {
+    "callout": {"fontFace": "Segoe UI Semibold", "fontSize": 26, "color": "#0B1F33"},
+    "title": {"fontFace": "Segoe UI Semibold", "fontSize": 12, "color": "#0B1F33"},
+    "header": {"fontFace": "Segoe UI Semibold", "fontSize": 12, "color": "#0B1F33"},
+    "label": {"fontFace": "Segoe UI", "fontSize": 10, "color": "#5B6770"}
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{"show": true, "color": {"solid": {"color": "#FFFFFF"}}, "transparency": 0}],
+        "border": [{"show": true, "color": {"solid": {"color": "#E3E7EB"}}, "radius": 8}],
+        "dropShadow": [{"show": false}],
+        "title": [{"show": true, "fontColor": {"solid": {"color": "#0B1F33"}}, "fontSize": 12}]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [{"color": {"solid": {"color": "#F4F6F8"}}, "transparency": 0}],
+        "outspace": [{"color": {"solid": {"color": "#F4F6F8"}}, "transparency": 0}]
+      }
+    },
+    "card": {
+      "*": {
+        "labels": [{"color": {"solid": {"color": "#0B1F33"}}, "fontSize": 26}],
+        "categoryLabels": [{"color": {"solid": {"color": "#5B6770"}}, "fontSize": 10}]
+      }
+    }
+  }
+}
