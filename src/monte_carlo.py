@@ -28,7 +28,6 @@ Usage:  python src/monte_carlo.py --runs 20 --draws 200
 """
 import argparse
 import contextlib
-import gc
 import io
 import sqlite3
 from pathlib import Path
@@ -47,7 +46,6 @@ from decision import evaluate, fixed_rules, p_star
 from model import drop_near_duplicates, make_model
 
 OUT = Path("outputs")
-TMP_DB = Path("data/mc_tmp.db")
 SQL = Path("sql/features.sql")
 
 # Plausible ranges for each cost assumption (uniform), in rand / hours.
@@ -65,10 +63,10 @@ BASE = {"C_FN_fraud": 20_000, "C_FN_harm": 15_000, "analyst_hourly": 400,
 def score_dataset(seed):
     """Build one synthetic dataset and return features, labels and out-of-fold scores."""
     tables = generate_data.build(10_000, 90, seed)
-    # Note: "with sqlite3.connect(...)" only commits; it does NOT close the
-    # connection. contextlib.closing() closes it, which Windows needs before
-    # the temporary file can be deleted.
-    with contextlib.closing(sqlite3.connect(TMP_DB)) as con:
+    # Each scenario's database lives in memory (":memory:"), so no temporary
+    # file is written and nothing can be left locked on Windows.
+    # contextlib.closing() makes sure the connection is closed afterwards.
+    with contextlib.closing(sqlite3.connect(":memory:")) as con:
         for name, table in zip(["players", "transactions", "sessions", "labels"], tables):
             table.to_sql(name, con, if_exists="replace", index=False)
         con.executescript(SQL.read_text())
@@ -179,17 +177,6 @@ def main():
     fig.tight_layout()
     fig.savefig(OUT / "figures" / "monte_carlo.png", dpi=150)
     print("\nSaved outputs/monte_carlo_runs.csv, outputs/monte_carlo_summary.csv, outputs/figures/monte_carlo.png")
-    remove_temp_db()
-
-
-def remove_temp_db():
-    """Delete the scratch database. Never fail the whole run over a temp file."""
-    gc.collect()                                     # release any leftover handles
-    try:
-        TMP_DB.unlink(missing_ok=True)
-    except PermissionError:
-        print(f"Note: could not delete {TMP_DB} (still in use). It is safe to delete by hand; "
-              f"it is ignored by git.")
 
 
 if __name__ == "__main__":
