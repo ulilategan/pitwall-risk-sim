@@ -1,7 +1,7 @@
 # Pit Wall: case study answers
 
 Answers to the Super Group Graduate Programme case study questions, built from
-the Pit Wall simulation in this repo. Bracketed numbers such as [13] refer to
+the Pit Wall simulation in this repo. Bracketed numbers such as [[13]](SOURCES.md#s13) refer to
 rows in [SOURCES.md](SOURCES.md). Figures marked *(illustrative)* have no public
 source. They are inputs to the simulation, the Monte Carlo ranges cover them,
 and an operator would replace them with its own numbers.
@@ -17,18 +17,18 @@ Most iGaming operators flag fraud and at-risk players with fixed rules, such as
 explain, but they miss cases that fall just under a threshold. They also fire
 many false alarms on honest players like high rollers and promo hunters. In
 transaction monitoring generally, over 90% of rule-based alerts are false
-positives [1]. Rules also take no account of how many cases the investigation
+positives [[1]](SOURCES.md#s1). Rules also take no account of how many cases the investigation
 team can actually handle.
 
 I chose this because it sits where the business, the customer and the regulator
 all meet:
 
 - Fraud and money laundering cost money directly, and FATF flags online gambling
-  platforms and payment channels as an emerging laundering risk [10].
+  platforms and payment channels as an emerging laundering risk [[10]](SOURCES.md#s10).
 - Missed signs of gambling harm are a responsible gaming and licensing risk.
   Problem gambling affects 15.8% of online casino and slots gamblers globally
-  [2], and South Africa's 2023 national survey found much higher rates among
-  gamblers [3].
+  [[2]](SOURCES.md#s2), and South Africa's 2023 national survey found much higher rates among
+  gamblers [[3]](SOURCES.md#s3).
 - A flood of bad alerts wastes analyst time and annoys good customers.
 
 In my simulation, fixed rules caught only 72% of fraud and 61% of at-risk
@@ -43,18 +43,18 @@ parts.
    between deposits, night play, re-depositing after losses, cancelled
    withdrawals, and accounts sharing a device, card or IP. The harm features
    follow indicators set out by the UK Gambling Commission and the research
-   literature [5, 6, 7]. Two logistic regression models then give every player a
+   literature [[5]](SOURCES.md#s5), [[6]](SOURCES.md#s6), [[7]](SOURCES.md#s7). Two logistic regression models then give every player a
    calibrated probability of fraud (p_fraud) and of harm (p_harm). Machine
-   learning on account data has been shown to flag at-risk players [8]. I chose
+   learning on account data has been shown to flag at-risk players [[8]](SOURCES.md#s8). I chose
    logistic regression so each alert can be explained to an investigator or
-   regulator [15, 16].
+   regulator [[15]](SOURCES.md#s15), [[16]](SOURCES.md#s16).
 2. **Decide.** Instead of the default 0.5 cut-off, the alert threshold comes
    from decision theory. You alert when the expected cost of missing a case is
    higher than the expected cost of a false alarm:
-   p* = C_FP / (C_FP + C_FN) [13]. With a false alarm costing about R500 and a
+   p* = C_FP / (C_FP + C_FN) [[13]](SOURCES.md#s13). With a false alarm costing about R500 and a
    missed fraud case about R20,000 *(illustrative)*, the threshold is roughly
    2.4%.
-3. **Staff.** A queueing model (Erlang C [14], checked by simulation) works out
+3. **Staff.** A queueing model (Erlang C [[14]](SOURCES.md#s14), checked by simulation) works out
    how many analysts are needed so that 90% of alerts are picked up within 4
    working hours *(illustrative SLA)*. Alert volume and team capacity are
    planned together.
@@ -64,8 +64,8 @@ fraud and compliance teams (see [POWERBI.md](POWERBI.md)).
 
 On laundering, the simulated launderers make large voucher and e-wallet
 deposits, play very little and withdraw by EFT, a pattern the FIC lists as an
-indicator [10]. Some deposits sit just under the R49,999.99 cash threshold
-report amount [11]. Card, EFT and e-wallet deposits are not cash, so these
+indicator [[10]](SOURCES.md#s10). Some deposits sit just under the R49,999.99 cash threshold
+report amount [[11]](SOURCES.md#s11). Card, EFT and e-wallet deposits are not cash, so these
 near-threshold deposits don't trigger a cash report on their own. Pit Wall
 treats them as a sign of possible structuring, one feature among many.
 
@@ -81,7 +81,7 @@ treats them as a sign of possible structuring, one feature among many.
   wrongly blocked.
 - **Regulators and the community:** better anti-money-laundering detection and
   better-documented responsible gaming, with explainable reasons for each alert
-  [15, 16].
+  [[15]](SOURCES.md#s15), [[16]](SOURCES.md#s16).
 
 ## Implementation
 
@@ -98,7 +98,7 @@ treats them as a sign of possible structuring, one feature among many.
    model.
 5. **Monitor and retrain.** A Power BI dashboard tracks score drift and alert
    volumes, investigator outcomes feed back as new labels, and the model is
-   retrained regularly [17].
+   retrained regularly [[17]](SOURCES.md#s17).
 
 This uses the tools in the role description: SQL for the features, Python for
 the models and simulation, Power BI for reporting, and statistics throughout.
@@ -112,7 +112,7 @@ the models and simulation, Power BI for reporting, and statistics throughout.
 - **Incomplete labels.** Real cases are only confirmed when someone investigates
   them. Investigation outcomes need to be logged consistently so the model can
   learn.
-- **Fraudsters adapt.** Monitor drift, retrain often [17], and keep some rules
+- **Fraudsters adapt.** Monitor drift, retrain often [[17]](SOURCES.md#s17), and keep some rules
   for known patterns.
 - **Uncertain cost inputs.** A Monte Carlo test over 4,020 scenarios showed the
   model beat fixed rules in 100% of them. The rand value of the saving depends
@@ -120,11 +120,11 @@ the models and simulation, Power BI for reporting, and statistics throughout.
 - **Team capacity.** If too few analysts are available, the threshold has to
   rise. The queue model shows the trade-off openly so that it's a deliberate
   business decision. Erlang C assumes random arrivals and service times, so
-  real queues should be checked against it [14].
+  real queues should be checked against it [[14]](SOURCES.md#s14).
 - **Trust and explainability.** Logistic regression shows which behaviours
   drove each score. That supports investigators, audits and POPIA obligations,
   including the right to object to decisions made solely by automated
-  profiling [15], and keeps an analyst in the loop for every action.
+  profiling [[15]](SOURCES.md#s15), and keeps an analyst in the loop for every action.
 
 ## Why it matters
 
@@ -142,11 +142,11 @@ up. That protects customers, the business's licence and its reputation.
 
 | Figure | Used for | Status |
 |---|---|---|
-| Bonus abuse 3%, multi-accounting 2.5%, laundering 1.5% of players | Synthetic player mix | Illustrative [9, 10] |
-| At-risk players 5% | Synthetic player mix | Plausible [2, 3, 4] |
+| Bonus abuse 3%, multi-accounting 2.5%, laundering 1.5% of players | Synthetic player mix | Illustrative [[9]](SOURCES.md#s9), [[10]](SOURCES.md#s10) |
+| At-risk players 5% | Synthetic player mix | Plausible [[2]](SOURCES.md#s2), [[3]](SOURCES.md#s3), [[4]](SOURCES.md#s4) |
 | R20,000 missed fraud case, R15,000 missed harm case | C_FN in p* | Illustrative |
-| R500 false alarm (analyst time plus R200 customer friction) | C_FP in p* | Illustrative; analyst rate on the high side [12] |
+| R500 false alarm (analyst time plus R200 customer friction) | C_FP in p* | Illustrative; analyst rate on the high side [[12]](SOURCES.md#s12) |
 | 45-minute review, 90% picked up within 4 working hours | Queue model | Illustrative |
-| R49,999.99 cash threshold | Near-threshold deposit feature | Backed [11] |
-| p* = C_FP / (C_FP + C_FN) | Alert threshold | Backed [13] |
-| Erlang C | Staffing | Backed [14] |
+| R49,999.99 cash threshold | Near-threshold deposit feature | Backed [[11]](SOURCES.md#s11) |
+| p* = C_FP / (C_FP + C_FN) | Alert threshold | Backed [[13]](SOURCES.md#s13) |
+| Erlang C | Staffing | Backed [[14]](SOURCES.md#s14) |
