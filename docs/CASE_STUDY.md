@@ -34,7 +34,7 @@ all meet:
 In my simulation, fixed rules caught only 72% of fraud and 61% of at-risk
 players.
 
-## Your idea
+## The idea
 
 Pit Wall replaces fixed rules with a risk-scored alert system that has three
 parts.
