@@ -328,3 +328,5 @@ That is the point: the queue never clears.
 - Add a small text box on each page: "Synthetic data. All costs are assumptions."
 - **File > Save as** `pitwall_dashboard.pbix` in a `dashboard/` folder.
   The .pbix holds a copy of the data, so it's fine to commit (a few MB).
+
+_Guide written with Claude (AI assistant), and its page 1 and 2 measures checked against the dashboard file, December 2026._
