@@ -13,6 +13,11 @@ assumptions, which are all stated below and easy to change.
 
 All data is synthetic. No real customer or company data is used.
 
+- **[Live demo](https://ulilategan.github.io/pitwall-risk-sim/)**: move the threshold, costs and team size in your browser
+- [Case study](docs/CASE_STUDY.md): the problem, the idea, benefits and risks
+- [Sources](docs/SOURCES.md): where each figure comes from, and which are assumptions
+- [Power BI guide](docs/POWERBI.md): how to build the dashboard from the exported data
+
 ---
 
 ## The pipeline
