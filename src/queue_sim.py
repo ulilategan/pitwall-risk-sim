@@ -33,6 +33,7 @@ Writes
 ------
 outputs/queue_staffing.csv        Erlang C vs simulation for each team size
 outputs/queue_tradeoff.csv        total cost by threshold and team size
+outputs/launch_setting.csv        fixed rules vs p* vs launch setting, side by side
 outputs/figures/queue_tradeoff.png
 
 Usage:  python src/queue_sim.py
@@ -48,7 +49,8 @@ import numpy as np
 import pandas as pd
 import simpy
 
-from decision import ANALYST_HOURLY, COSTS, FRICTION, REVIEW_HOURS, evaluate, p_star
+from decision import (ANALYST_HOURLY, COSTS, FRICTION, LAUNCH_K, REVIEW_HOURS, evaluate,
+                      fixed_rules, p_star)
 
 DB = Path("data/pitwall.db")
 OUT = Path("outputs")
@@ -109,8 +111,10 @@ def simulate(c, lam, hours=DAYS * HOURS_PER_DAY, seed=0):
 
 def main():
     with sqlite3.connect(DB) as con:
-        df = pd.read_sql("""SELECT r.player_id, r.p_fraud, r.p_harm, l.is_fraud, l.is_at_risk
-                            FROM risk_scores r JOIN labels l USING (player_id)""", con)
+        df = pd.read_sql("""SELECT f.*, r.p_fraud, r.p_harm, l.is_fraud, l.is_at_risk
+                            FROM player_features f
+                            JOIN risk_scores r USING (player_id)
+                            JOIN labels l USING (player_id)""", con)
     (OUT / "figures").mkdir(parents=True, exist_ok=True)
     pf, ph = df.p_fraud.to_numpy(), df.p_harm.to_numpy()
     yf, yh = df.is_fraud.to_numpy(), df.is_at_risk.to_numpy()
@@ -138,7 +142,31 @@ def main():
     print(f"\nSmallest team meeting the SLA ({SLA_TARGET:.0%} picked up within {SLA_HOURS}h): "
           f"{c_needed} analysts\n")
 
-    # ---------------------------------------------- 2) threshold x team size
+    # ---------------------------------------------- 2) rules vs p* vs launch setting
+    honest = (yf == 0) & (yh == 0)
+    rows = []
+    for policy, (flag_f, flag_h) in {
+            "Fixed rules": fixed_rules(df),
+            "Model @ p*": (pf > tf, ph > th),
+            f"Model @ {LAUNCH_K} x p*": (pf > LAUNCH_K * tf, ph > LAUNCH_K * th)}.items():
+        ef = evaluate(flag_f, yf, cf["C_FP"], cf["C_FN"])
+        eh = evaluate(flag_h, yh, ch["C_FP"], ch["C_FN"])
+        flagged = flag_f | flag_h
+        lam_p = flagged.sum() / (DAYS * HOURS_PER_DAY)
+        row = {"policy": policy, "fraud_recall": ef["recall"], "harm_recall": eh["recall"],
+               "players_flagged": int(flagged.sum()),
+               "false_alarms": ef["false_pos"] + eh["false_pos"],
+               "honest_players_flagged": flagged[honest].mean(),
+               "expected_cost": ef["expected_cost"] + eh["expected_cost"],
+               "analysts_needed": min_analysts(lam_p)}
+        for c in range(3, 8):
+            row[f"sla_{c}_analysts"] = erlang_c(c, lam_p)[2]
+        rows.append(row)
+    launch = pd.DataFrame(rows)
+    launch.to_csv(OUT / "launch_setting.csv", index=False)
+    print(launch.round(3).T.to_string(header=False), "\n")
+
+    # ---------------------------------------------- 3) threshold x team size
     # Scale both thresholds by k: k < 1 alerts more, k > 1 alerts less.
     # Analysts are now paid as a team (salary), so a false alarm only adds
     # customer friction here; review time is covered by the team cost.
@@ -185,7 +213,8 @@ def main():
     ax.legend()
     fig.tight_layout()
     fig.savefig(OUT / "figures" / "queue_tradeoff.png", dpi=150)
-    print("\nSaved outputs/queue_staffing.csv, outputs/queue_tradeoff.csv, outputs/figures/queue_tradeoff.png")
+    print("\nSaved queue_staffing.csv, queue_tradeoff.csv and launch_setting.csv in outputs/, "
+          "and outputs/figures/queue_tradeoff.png")
 
 
 if __name__ == "__main__":

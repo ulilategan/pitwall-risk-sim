@@ -14,7 +14,7 @@ players_scored.csv     one row per player: scores, true labels, alert flags,
                        rule flags, key features, signup date and alert date
 alerts_daily.csv       alerts and deposits per day (for the "over time" chart)
 threshold_curve.csv    cost, alerts, precision and recall at many thresholds
-decision_summary.csv   fixed rules vs model @ 0.5 vs model @ p*
+decision_summary.csv   fixed rules vs model @ 0.5 vs model @ p* vs model @ 2 x p*
 queue_staffing.csv     Erlang C vs SimPy by team size
 queue_tradeoff.csv     total cost by threshold multiplier and team size
 monte_carlo_runs.csv   one row per Monte Carlo scenario (if it has been run)
@@ -45,7 +45,7 @@ def main():
         df = pd.read_sql("""
             SELECT f.*, r.p_fraud, r.p_harm, r.is_test,
                    l.archetype, l.segment, l.is_fraud, l.is_at_risk,
-                   p.province, p.signup_ts
+                   p.province, p.age, p.signup_ts
             FROM player_features f
             JOIN risk_scores r USING (player_id)
             JOIN labels l      USING (player_id)

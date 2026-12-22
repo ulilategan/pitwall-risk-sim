@@ -30,6 +30,8 @@ What it compares (all players, using out-of-fold scores)
 1. Fixed rules   generic industry-style rules (thresholds below)
 2. Model @ 0.5   the "default" cut-off most people use
 3. Model @ p*    the decision-theory threshold
+4. Model @ 2 x p*  the suggested launch setting: fewer alerts, smaller team
+                 (queue_sim.py shows why)
 
 Writes
 ------
@@ -62,6 +64,12 @@ COSTS = {
     "fraud": {"C_FP": REVIEW + FRICTION, "C_FN": 20_000},  # bonus losses, AML penalty exposure
     "harm":  {"C_FP": REVIEW + FRICTION, "C_FN": 15_000},  # remediation, regulatory risk, lost customer
 }
+
+
+# Launch setting: both thresholds at this multiple of p*. p* prices each alert on
+# its own; once the team size counts too, queue_sim.py finds the cheapest point
+# near 2 x p*, because analysts come in whole people.
+LAUNCH_K = 2
 
 
 def p_star(c_fp, c_fn):
@@ -118,7 +126,8 @@ def main():
 
         policies = {"Fixed rules": rule_flag,
                     "Model @ 0.5": p > 0.5,
-                    f"Model @ p* ({t_star:.3f})": p > t_star}
+                    f"Model @ p* ({t_star:.3f})": p > t_star,
+                    f"Model @ {LAUNCH_K} x p* ({LAUNCH_K * t_star:.3f})": p > LAUNCH_K * t_star}
         for policy, flag in policies.items():
             rows.append({"risk": name, "policy": policy, **evaluate(flag, y, c["C_FP"], c["C_FN"])})
         flags[name] = p > t_star

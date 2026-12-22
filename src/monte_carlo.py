@@ -42,7 +42,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 import generate_data
 import queue_sim
-from decision import evaluate, fixed_rules, p_star
+from decision import LAUNCH_K, evaluate, fixed_rules, p_star
 from model import drop_near_duplicates, make_model
 
 OUT = Path("outputs")
@@ -103,7 +103,16 @@ def scenario(df, rule_f, rule_h, a):
     mh, rh = evaluate(ph > th, yh, c_fp, a["C_FN_harm"]), evaluate(rule_h, yh, c_fp, a["C_FN_harm"])
     model_cost, rule_cost = mf["expected_cost"] + mh["expected_cost"], rf["expected_cost"] + rh["expected_cost"]
 
-    lam = np.sum((pf > tf) | (ph > th)) / (queue_sim.DAYS * queue_sim.HOURS_PER_DAY)
+    # the same comparison at the launch setting (both thresholds at LAUNCH_K x p*)
+    lf, lh = pf > LAUNCH_K * tf, ph > LAUNCH_K * th
+    ef, eh = evaluate(lf, yf, c_fp, a["C_FN_fraud"]), evaluate(lh, yh, c_fp, a["C_FN_harm"])
+    launch_cost = ef["expected_cost"] + eh["expected_cost"]
+    rules_false = rf["false_pos"] + rh["false_pos"]
+    launch_false = ef["false_pos"] + eh["false_pos"]
+
+    hours = queue_sim.DAYS * queue_sim.HOURS_PER_DAY
+    mu = 1 / a["review_hours"]
+    lam = np.sum((pf > tf) | (ph > th)) / hours
     return {
         "fraud_saving_pct": 1 - mf["expected_cost"] / rf["expected_cost"],
         "harm_saving_pct": 1 - mh["expected_cost"] / rh["expected_cost"],
@@ -112,7 +121,16 @@ def scenario(df, rule_f, rule_h, a):
         "fraud_recall_model": mf["recall"], "fraud_recall_rules": rf["recall"],
         "harm_recall_model": mh["recall"], "harm_recall_rules": rh["recall"],
         "alerts_per_hour": lam,
-        "analysts_needed": analysts_for_sla(lam, 1 / a["review_hours"]),
+        "analysts_needed": analysts_for_sla(lam, mu),
+        "false_alarms_rules": rules_false,
+        "false_alarms_model": mf["false_pos"] + mh["false_pos"],
+        "false_alarms_launch": launch_false,
+        "launch_fraud_recall": ef["recall"], "launch_harm_recall": eh["recall"],
+        "launch_saving_R": rule_cost - launch_cost,
+        "launch_beats_rules": launch_cost < rule_cost,
+        "launch_fewer_false_alarms": launch_false < rules_false,
+        "launch_analysts_needed": analysts_for_sla(np.sum(lf | lh) / hours, mu),
+        "rules_analysts_needed": analysts_for_sla(np.sum(rule_f | rule_h) / hours, mu),
     }
 
 
@@ -146,7 +164,10 @@ def main():
 
     metrics = ["fraud_auc", "harm_auc", "fraud_saving_pct", "harm_saving_pct", "total_saving_R",
                "fraud_recall_model", "fraud_recall_rules", "harm_recall_model", "harm_recall_rules",
-               "alerts_per_hour", "analysts_needed"]
+               "alerts_per_hour", "analysts_needed",
+               "false_alarms_rules", "false_alarms_model", "false_alarms_launch",
+               "launch_fraud_recall", "launch_harm_recall", "launch_saving_R",
+               "launch_analysts_needed", "rules_analysts_needed"]
     summary = pd.DataFrame({
         "median": runs[metrics].median(),
         "p5": runs[metrics].quantile(0.05),
@@ -160,6 +181,9 @@ def main():
     print(f"Base-case costs only (data uncertainty): saving R{base.total_saving_R.median() / 1e6:.2f}m, "
           f"90% interval R{base.total_saving_R.quantile(.05) / 1e6:.2f}m to "
           f"R{base.total_saving_R.quantile(.95) / 1e6:.2f}m")
+    print(f"At {LAUNCH_K} x p*: beats fixed rules on cost in {runs.launch_beats_rules.mean():.1%} of scenarios; "
+          f"fewer false alarms in {base.launch_fewer_false_alarms.sum()} of {len(base)} datasets at base-case "
+          f"costs and {runs.launch_fewer_false_alarms.mean():.0%} of all scenarios")
     print("Analysts needed, share of scenarios:")
     print(runs.analysts_needed.value_counts(normalize=True).sort_index().round(3).to_string())
 

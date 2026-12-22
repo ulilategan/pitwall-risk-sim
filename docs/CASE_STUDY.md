@@ -39,14 +39,14 @@ players.
 Pit Wall replaces fixed rules with a risk-scored alert system that has three
 parts.
 
-1. **Score.** SQL builds 30 behavioural features per player, such as time
+1. **Score.** SQL builds 29 behavioural features per player, such as time
    between deposits, night play, re-depositing after losses, cancelled
    withdrawals, and accounts sharing a device, card or IP. The harm features
    follow indicators set out by the UK Gambling Commission and the research
    literature [[5]](SOURCES.md#s5), [[6]](SOURCES.md#s6), [[7]](SOURCES.md#s7). Two logistic regression models then give every player a
    calibrated probability of fraud (p_fraud) and of harm (p_harm). Machine
    learning on account data has been shown to flag at-risk players [[8]](SOURCES.md#s8). I chose
-   logistic regression so each alert can be explained to an investigator or
+   logistic regression so the model can be explained to an investigator or
    regulator [[15]](SOURCES.md#s15), [[16]](SOURCES.md#s16).
 2. **Decide.** Instead of the default 0.5 cut-off, the alert threshold comes
    from decision theory. You alert when the expected cost of missing a case is
@@ -60,7 +60,10 @@ parts.
    planned together.
 
 A Power BI dashboard shows the alerts, trends, costs and queue health to the
-fraud and compliance teams (see [POWERBI.md](POWERBI.md)).
+fraud and compliance teams (see [POWERBI.md](POWERBI.md)). An
+[Excel workbook](../excel/pitwall_cost_staffing.xlsx) lets a fraud or finance
+manager change the cost assumptions and see the alert threshold, false alarms and
+team size update, with no code needed.
 
 On laundering, the simulated launderers make large voucher and e-wallet
 deposits, play very little and withdraw by EFT, a pattern the FIC lists as an
@@ -71,16 +74,18 @@ treats them as a sign of possible structuring, one feature among many.
 
 ## Benefits
 
-- **The business:** expected quarterly cost fell from R7.73m with fixed rules
-  to R2.45m, a median saving of about R6.6m per 10,000 players. These rand
-  figures depend on the illustrative cost inputs below.
-- **Fraud and compliance teams:** they catch 97% of fraud instead of 72%, with
-  an alert queue sized to their staffing, so there's no growing backlog.
-- **Customers:** at-risk players are found earlier, with 89% caught instead of
-  61%, so they can be helped before harm grows. Fewer honest players are
-  wrongly blocked.
+- **The business:** at my base costs, expected quarterly cost fell from R7.74m
+  with fixed rules to R2.41m per 10,000 players. Across all 4,020 cost and data
+  scenarios the median saving was R6.7m, or R6.4m at twice p*. These rand figures depend on the
+  illustrative cost inputs below.
+- **Fraud and compliance teams:** at p* they catch 98% of fraud instead of 72%,
+  but need five analysts. At twice p* they still catch 96% with three analysts,
+  the same as the rules need, and 1,361 false alarms instead of 1,862.
+- **Customers:** more at-risk players are found: 90% at p*, or 84% at twice p*,
+  instead of 61%, so more can be offered support. At twice p*, 15% of normal
+  players are flagged, against 18% for the rules (27% at p*).
 - **Regulators and the community:** better anti-money-laundering detection and
-  better-documented responsible gaming, with explainable reasons for each alert
+  better-documented responsible gaming, with a model simple enough to explain
   [[15]](SOURCES.md#s15), [[16]](SOURCES.md#s16).
 
 ## Implementation
@@ -88,20 +93,21 @@ treats them as a sign of possible structuring, one feature among many.
 1. **Pilot on history.** Run the SQL features and models on past data where the
    outcomes are known, and compare the results with the current rules.
 2. **Replace my figures with real ones.** Get the actual cost of a missed case,
-   review time and analyst cost from finance and compliance, then recalculate
-   the threshold.
+   review time and analyst cost from finance and compliance, enter them in the
+   Excel workbook, and recalculate the threshold and team size.
 3. **Shadow mode.** Score live players alongside the existing rules for a few
    months without acting on the scores, and compare which cases each approach
    catches.
 4. **Gradual rollout.** Send model alerts to a subset of analysts, track
    precision, catch rate and time to pick up, and size the team using the queue
-   model.
+   model. Start at twice p*, where three analysts meet the pickup target.
 5. **Monitor and retrain.** A Power BI dashboard tracks score drift and alert
    volumes, investigator outcomes feed back as new labels, and the model is
    retrained regularly [[17]](SOURCES.md#s17).
 
 This uses the tools in the role description: SQL for the features, Python for
-the models and simulation, Power BI for reporting, and statistics throughout.
+the models and simulation, Power BI for reporting, Excel so the business can test
+its own costs, and statistics throughout.
 
 ## Challenges and risks
 
@@ -114,6 +120,11 @@ the models and simulation, Power BI for reporting, and statistics throughout.
   learn.
 - **Fraudsters adapt.** Monitor drift, retrain often [[17]](SOURCES.md#s17), and keep some rules
   for known patterns.
+- **Too many alerts.** At p* the model raises more false alarms than the rules.
+  At twice p* it raised fewer in all 20 simulated datasets at my base costs, and
+  in 70% of scenarios once costs vary too.
+- **Timing is untested.** Each player is scored on the full 90 days, so I don't
+  claim that cases are caught earlier. Shadow mode would measure that.
 - **Uncertain cost inputs.** A Monte Carlo test over 4,020 scenarios showed the
   model beat fixed rules in 100% of them. The rand value of the saving depends
   on the cost assumptions, but the direction of the result does not.
@@ -121,8 +132,9 @@ the models and simulation, Power BI for reporting, and statistics throughout.
   rise. The queue model shows the trade-off openly so that it's a deliberate
   business decision. Erlang C assumes random arrivals and service times, so
   real queues should be checked against it [[14]](SOURCES.md#s14).
-- **Trust and explainability.** Logistic regression shows which behaviours
-  drove each score. That supports investigators, audits and POPIA obligations,
+- **Trust and explainability.** Logistic regression shows how much each
+  behaviour adds to a score. Age is left out of the model, and dropping it did not
+  reduce the share of cases caught. That supports investigators, audits and POPIA obligations,
   including the right to object to decisions made solely by automated
   profiling [[15]](SOURCES.md#s15), and keeps an analyst in the loop for every action.
 
@@ -132,8 +144,8 @@ It turns financial crime monitoring from "flag whatever crosses a line" into
 "flag what's worth the team's time." The key insight is that the threshold is a
 business decision, not a technical default. A good model at the default 0.5
 cut-off caught fewer at-risk players than the old rules did. Getting this right
-means less money lost to fraud and laundering, vulnerable players helped
-earlier, honest customers left alone, and an investigation team that can keep
+means less money lost to fraud and laundering, more vulnerable players
+helped, fewer honest customers flagged, and an investigation team that can keep
 up. That protects customers, the business's licence and its reputation.
 
 ---

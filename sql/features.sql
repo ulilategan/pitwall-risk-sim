@@ -5,6 +5,8 @@
 --
 -- The labels table is never used here: features must only use what an
 -- analyst could see in real life, otherwise the model "cheats" (leakage).
+-- Age is left out on purpose: people should not be flagged for how old they
+-- are, and dropping it does not reduce the share of cases caught.
 --
 -- Each block below (a CTE) answers one question about the player.
 -- Run with:  python src/build_features.py
@@ -137,7 +139,6 @@ acct AS (
 
 SELECT
     p.player_id,
-    p.age,
     p.kyc_verified,
     JULIANDAY(data_end.end_ts) - JULIANDAY(p.signup_ts)          AS tenure_days,
     COALESCE(dep.n_deposits, 0)                                  AS n_deposits,

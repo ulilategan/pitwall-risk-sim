@@ -324,7 +324,7 @@ That is the point: the queue never clears.
 - **View > Themes** to pick a clean theme; use the same two colours for
   "model" and "rules" on every page.
 - Give each page a one-line title that states the finding, for example
-  "The model catches 97% of fraud vs 72% for fixed rules (under these assumptions)".
+  "The model catches 98% of fraud vs 72% for fixed rules (under these assumptions)".
 - Add a small text box on each page: "Synthetic data. All costs are assumptions."
 - **File > Save as** `pitwall_dashboard.pbix` in a `dashboard/` folder.
   The .pbix holds a copy of the data, so it's fine to commit (a few MB).
