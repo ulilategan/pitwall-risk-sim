@@ -49,7 +49,7 @@ parts.
    logistic regression so the model can be explained to an investigator or
    regulator [[15]](SOURCES.md#s15), [[16]](SOURCES.md#s16).
 2. **Decide.** Instead of the default 0.5 cut-off, the alert threshold comes
-   from decision theory. You alert when the expected cost of missing a case is
+   from decision theory. The system alerts when the expected cost of missing a case is
    higher than the expected cost of a false alarm:
    p* = C_FP / (C_FP + C_FN) [[13]](SOURCES.md#s13). With a false alarm costing about R500 and a
    missed fraud case about R20,000 *(illustrative)*, the threshold is roughly

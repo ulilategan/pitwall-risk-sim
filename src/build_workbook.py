@@ -15,12 +15,17 @@ Player scores        model scores and rule flags the formulas count from
 Run model.py first. Usage:  python src/build_workbook.py
 Open the file in Excel and save it once, so the results are stored in it.
 """
+import re
 import sqlite3
 from pathlib import Path
 
 import pandas as pd
 from openpyxl import Workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.chart import LineChart, Reference
+from openpyxl.chart.text import RichText
+from openpyxl.drawing.text import CharacterProperties, Font as ChartFont, Paragraph, ParagraphProperties
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
@@ -32,7 +37,8 @@ from queue_sim import DAYS, HOURS_PER_DAY, SLA_HOURS, SLA_TARGET
 DB = Path("data/pitwall.db")
 FILE = Path("excel/pitwall_cost_staffing.xlsx")
 
-FONT = "Arial"
+# Raleway for words. Its digits sit unevenly on the line, so numbers use Arial.
+TEXT, NUM, SIZE = "Raleway", "Arial", 10
 HEAD = PatternFill("solid", fgColor="112236")
 INPUT = PatternFill("solid", fgColor="FFFF00")
 RAND, PCT, INT, PROB = '"R"#,##0', "0.0%", "#,##0", "0.000"
@@ -45,16 +51,25 @@ NAMES = ["cost_fraud", "cost_harm", "hourly", "review_hours", "friction", "hours
 def header(ws, row, values, col=1):
     for i, v in enumerate(values):
         c = ws.cell(row, col + i, v)
-        c.font = Font(name=FONT, bold=True, color="FFFFFF")
+        c.font = Font(name=TEXT, size=SIZE, bold=True, color="FFFFFF")
         c.fill = HEAD
         c.alignment = Alignment(wrap_text=True, vertical="center")
 
 
+def level_digits(text, **style):
+    """Text with any numbers inside it set in the number font."""
+    parts = [p for p in re.split(r"(\d[\d,.]*\d%?|\d%?)", text) if p]
+    if len(parts) == 1:
+        return text
+    return CellRichText(*(TextBlock(InlineFont(rFont=NUM if p[0].isdigit() else TEXT, sz=SIZE, **style), p)
+                          for p in parts))
+
+
 def title(ws, text, note):
     ws["A1"] = text
-    ws["A1"].font = Font(name=FONT, bold=True, size=14)
-    ws["A2"] = note
-    ws["A2"].font = Font(name=FONT, italic=True, color="666666")
+    ws["A1"].font = Font(name=TEXT, size=14, bold=True)
+    ws["A2"] = level_digits(note, i=True, color="666666")
+    ws["A2"].font = Font(name=TEXT, size=SIZE, italic=True, color="666666")
 
 
 def counts(tf, th, n):
@@ -116,8 +131,8 @@ def main():
         r = 5 + i
         ws.cell(r, 1, label)
         c = ws.cell(r, 2, value)
-        c.fill, c.font, c.number_format = INPUT, Font(name=FONT, color="0000FF"), fmt
-        ws.cell(r, 3, note)
+        c.fill, c.font, c.number_format = INPUT, Font(name=NUM, size=SIZE, color="0000FF"), fmt
+        ws.cell(r, 3, level_digits(note))
         wb.defined_names[NAMES[i]] = DefinedName(NAMES[i], attr_text=f"{MAIN}$B${r}")
 
     header(ws, 19, ["Threshold", "Fraud", "Harm"])
@@ -201,15 +216,16 @@ def main():
                 scen.cell(r, j + 1, v).number_format = fmt
             for col in "AB":
                 scen[f"{col}{r}"].fill = INPUT
-                scen[f"{col}{r}"].font = Font(name=FONT, color="0000FF")
+                scen[f"{col}{r}"].font = Font(name=NUM, size=SIZE, color="0000FF")
             r += 1
 
     # ------------------------------------------------------------- finishing
+    text_font, num_font = Font(name=TEXT, size=SIZE), Font(name=NUM, size=SIZE)
     for sheet in wb:
-        for row in sheet.iter_rows(max_row=min(sheet.max_row, 60)):
+        for row in sheet.iter_rows():
             for c in row:
-                if c.font.name != FONT:
-                    c.font = Font(name=FONT)
+                if c.font.name not in (TEXT, NUM):      # not styled above
+                    c.font = text_font if c.data_type == "s" else num_font
         for i in range(1, sheet.max_column + 1):
             sheet.column_dimensions[get_column_letter(i)].width = 17
         sheet.sheet_view.showGridLines = False
@@ -225,6 +241,15 @@ def main():
     print(f"Saved {FILE}")
 
 
+def chart_font(name, size):
+    return CharacterProperties(latin=ChartFont(typeface=name), sz=size)
+
+
+def chart_text(name):
+    style = ParagraphProperties(defRPr=chart_font(name, 1000))
+    return RichText(p=[Paragraph(pPr=style, endParaRPr=CharacterProperties())])
+
+
 def add_chart(ws, name, x, y, cols, head, last, anchor, fmt):
     ch = LineChart()
     ch.title, ch.x_axis.title, ch.y_axis.title = name, x, y
@@ -237,6 +262,13 @@ def add_chart(ws, name, x, y, cols, head, last, anchor, fmt):
     ch.x_axis.delete = ch.y_axis.delete = False
     ch.y_axis.number_format = fmt
     ch.y_axis.scaling.min = 0
+    ch.legend.txPr = chart_text(TEXT)
+    ch.x_axis.txPr = ch.y_axis.txPr = chart_text(NUM)
+    for t, size in ((ch.title, 1400), (ch.x_axis.title, 1000), (ch.y_axis.title, 1000)):
+        for p in t.tx.rich.p:
+            p.pPr = ParagraphProperties(defRPr=chart_font(TEXT, size))
+            for run in p.r:
+                run.rPr = chart_font(TEXT, size)
     for s in ch.series:
         s.smooth = False
     ws.add_chart(ch, anchor)

@@ -178,7 +178,7 @@ the rand value depends on the business inputs.
 
 ---
 
-## Excel workbook: test your own costs
+## Excel workbook: testing the cost assumptions
 
 [`excel/pitwall_cost_staffing.xlsx`](excel/pitwall_cost_staffing.xlsx) lets a fraud
 or finance manager change the cost assumptions and see the alert threshold, false
